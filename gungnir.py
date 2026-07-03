@@ -1,5 +1,5 @@
 # ══════════════════════════════════════════════════════════════════════════════
-# 🔱 GUNGNIR v0.1 — One Stock Memory Engine (독립 모듈)
+# 🔱 GUNGNIR v0.1.1 — One Stock Memory Engine (독립 모듈)
 #    채피(GPT) 설계 × 써니(Claude) 구현 × 림빅 최종결정 · 2026.07.03
 #
 #    철학:  "시장을 예측하지 않는다. 시장을 관찰한다."
@@ -120,6 +120,35 @@ def _focus_active() -> bool:
     return bool(_g["focus_code"]) and _g["focus_date"] == _today()
 
 # ── 텔레그램 ─────────────────────────────────────────────────────────────────
+async def _resolve_name(code: str) -> str:
+    """v0.1.1: KIS가 종목명(hts_kor_isnm)을 빈 값으로 줄 때
+    judge_history(큐레이트 이름)에서 조회 — NAVER/하이닉스 빈이름 현상 대응."""
+    if not (SUPABASE_URL and SUPABASE_KEY):
+        return ""
+    try:
+        async with httpx.AsyncClient(timeout=10) as c:
+            res = await c.get(
+                f"{SUPABASE_URL}/rest/v1/judge_history",
+                headers={"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}"},
+                params={"code": f"eq.{code}", "select": "name",
+                        "order": "snap_date.desc", "limit": "1"},
+            )
+        rows = res.json()
+        nm = (rows[0].get("name") or "").strip() if rows else ""
+        return "" if nm == code else nm
+    except Exception:
+        return ""
+
+async def _ensure_name(code: str, kis_name: str = ""):
+    """이름 확정: KIS → judge_history → 코드 순. 확정되면 더 조회 안 함."""
+    if _g["focus_name"] and _g["focus_name"] != code:
+        return
+    if kis_name and kis_name != code:
+        _g["focus_name"] = kis_name
+        return
+    nm = await _resolve_name(code)
+    _g["focus_name"] = nm or code
+
 async def _send(msg: str):
     if not (_dep.get("tg_token") and _dep.get("tg_chat_id")):
         print("[GUNGNIR] ⚠️ 텔레그램 환경변수 없음 — 발송 생략")
@@ -151,8 +180,7 @@ async def _check_once():
     p = await _dep["fetch_price"](code, token)
     price = p["price"]
     chg = p["change_pct"]
-    if not _g["focus_name"]:
-        _g["focus_name"] = p.get("name") or code
+    await _ensure_name(code, p.get("name") or "")
     price_line = f"현재가 {price:,}원 ({chg:+.1f}%)"
 
     # 2) 일봉 — MA20 · 전일까지 20일 평균 거래량 (당일 부분거래량 오염 방지)
@@ -298,13 +326,13 @@ async def gungnir_focus(code: str):
               alarms=[], memo="", checks_today=0,
               ma20_side=None, supply_sign=None,
               vol2_date=None, vol3_date=None, anomaly_date=None)
-    # 종목명 즉시 조회 (실패해도 루프가 다음 회전에 채움)
+    # 종목명 확정: KIS → judge_history 큐레이트 이름 → 코드 (v0.1.1)
     try:
         token = await _dep["get_token"]()
         p = await _dep["fetch_price"](code, token)
-        _g["focus_name"] = p.get("name") or code
+        await _ensure_name(code, p.get("name") or "")
     except Exception:
-        pass
+        await _ensure_name(code)
     await _send(f"🔱 <b>TODAY'S GUNGNIR</b>\n{_g['focus_name'] or code}({code}) 관찰을 시작합니다.\n─\n판단은 림빅이 합니다.")
     return {"ok": True, "focus": _g["focus_code"], "name": _g["focus_name"], "date": _g["focus_date"]}
 
