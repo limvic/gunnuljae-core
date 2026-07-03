@@ -1439,6 +1439,39 @@ from wave_alert_router import (
     run_wave_alert,
 )
 
+# ── 📈 Judge History v1.0 — 일일 스냅샷 적재기 (독립 모듈) ────────────────────
+# 2026.06.19 첫 테스트 적재 후 루프 미연결 상태였음 → 2026.07.03 본선 연결.
+# 평일 16:00 KST 일 1회, judge_mri(SSOT) 재사용. 이 모듈이 죽어도 본체 무중단.
+from judge_history import judge_history_loop, jh_status, run_snapshot as _jh_run_snapshot
+
+# CORE 3 (Trinity 포트폴리오 압축 코어) — 유니버스와 중복 시 자동 dedup
+JH_CORE_CODES = ["005930", "267260", "007660"]   # 삼성전자 · HD현대일렉트릭 · 이수페타시스
+
+def _jh_args():
+    """judge_history 실행 인자 조립 — startup 루프와 수동 실행이 동일 인자 공유(SSOT)."""
+    c2n = {v: k for k, v in JUDGE_STOCK_MAP.items()}
+    uni = [(c2n.get(c, ""), c) for (_, c) in _WAVE_UNIVERSE]
+    return c2n, uni
+
+@app.get("/judge_history/status")
+async def judge_history_status():
+    """적재기 상태 — 마지막 실행/결과/에러."""
+    return jh_status()
+
+@app.get("/judge_history/run")
+async def judge_history_run_now():
+    """수동 1회 적재 — 배포 검증·당일 보충용 (16:00 자동과 동일 로직·중복은 upsert로 안전)."""
+    c2n, uni = _jh_args()
+    return await _jh_run_snapshot(judge_mri, c2n, uni, KST,
+                                  JH_CORE_CODES, load_watchlist(), KIS_MODE)
+
+# ── 🔱 GUNGNIR v0.1 — 한 종목 현미경 (독립 모듈 · 2026.07.03) ─────────────────
+# 드라우프니르 = 발견 / 궁미르 = 오늘 고른 한 종목 관찰 / 판단 = 림빅.
+# 엔드포인트: /gungnir/status · /gungnir/focus/{code} · /gungnir/today
+#            /gungnir/memo?text= · /gungnir/clear · /gungnir/toggle
+from gungnir import register_gungnir, gungnir_loop, gungnir_router
+app.include_router(gungnir_router)
+
 
 def _wave_build_headers(token: str) -> dict:
     """KIS 공통 헤더 (현재가 tr_id 기준)."""
@@ -2844,6 +2877,26 @@ async def start_scheduler():
 
     # 🛰 Trinity Sentinel v0.1 — 장중 보초 (정의는 파일 하단, startup 시점엔 로드 완료)
     asyncio.create_task(sentinel_loop())
+
+    # 📈 Judge History v1.0 — 평일 16:00 KST 일 1회 적재 (2026.07.03 본선 연결)
+    asyncio.create_task(judge_history_loop(
+        judge_mri, _code_to_name, _named_universe, KST,
+        JH_CORE_CODES, load_watchlist(), KIS_MODE,
+    ))
+
+    # 🔱 GUNGNIR v0.1 — 오늘의 궁미르 관찰 루프 (하루 한 종목 · 판단은 림빅)
+    register_gungnir(
+        fetch_price=fetch_price,
+        fetch_daily_rows=_wave_fetch_daily_rows,
+        get_token=get_token,
+        supply_flow=supply_flow,
+        send_telegram=send_telegram,
+        tg_token=TG_IGNITION_TOKEN,
+        tg_chat_id=TG_IGNITION_CHAT_ID,
+        kst=KST,
+        kis_mode=KIS_MODE,
+    )
+    asyncio.create_task(gungnir_loop())
 
 # ============================================
 # 🔥 AUTO ORDER ROUTER — IGNITION AUTO v0.1

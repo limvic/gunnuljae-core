@@ -160,7 +160,7 @@ const C = {
 };
 
 /* ───────── 상태 ───────── */
-const state = { tab:"Dashboard", mode:"NORMAL", scanLive:null, scanError:false, vavlog:null, vavlogErr:false, pick:null, judge:null, mri:null, judgeErr:false };
+const state = { tab:"Dashboard", mode:"NORMAL", scanLive:null, scanError:false, vavlog:null, vavlogErr:false, pick:null, judge:null, mri:null, judgeErr:false, gungnir:null, gungnirToday:null, gungnirErr:false };
 const NAV = ["Dashboard","Market Scan","Rune Score","Gungnir Signal","Draupnir Vault","VAVLOG","Settings"];
 
 /* v0.2 실데이터 — 시장 보는 눈 (KOSPI/KOSDAQ/분위기만). 계좌·주문·수익률은 보류. */
@@ -244,6 +244,33 @@ async function loadJudgeMri(){
   renderMain();
 }
 function setPick(code){ try{localStorage.setItem('trinity_odin_pick',JSON.stringify(code));}catch(e){} loadJudgeMri(); }
+
+/* ───────── 🔱 GUNGNIR WATCH v0.1 — 궁미르 현미경 (하루 한 종목 관찰) ─────────
+   백엔드: gungnir.py (독립 모듈). 미배포 시 "연결 대기" 표시 — 가짜 데이터 금지. */
+const GUNGNIR_BASE = "https://fastapi-production-f631.up.railway.app/gungnir";
+async function loadGungnir(){
+  try{
+    const [s,t] = await Promise.all([
+      fetch(GUNGNIR_BASE+"/status",{cache:"no-store"}).then(r=>r.json()),
+      fetch(GUNGNIR_BASE+"/today",{cache:"no-store"}).then(r=>r.json())
+    ]);
+    state.gungnir = s; state.gungnirToday = t; state.gungnirErr = false;
+  }catch(e){ state.gungnir=null; state.gungnirToday=null; state.gungnirErr=true; }
+  renderMain();
+}
+async function gungnirFocusPick(){
+  if(!state.pick){ alert("먼저 상단에서 종목을 선택하세요"); return; }
+  try{
+    const r = await fetch(`${GUNGNIR_BASE}/focus/${state.pick}`,{cache:"no-store"});
+    const d = await r.json();
+    if(!d.ok) alert("지정 실패: "+(d.reason||"?"));
+  }catch(e){ alert("백엔드 /gungnir 연결 실패 — gungnir.py 배포 확인"); }
+  loadGungnir();
+}
+async function gungnirClearFocus(){
+  try{ await fetch(GUNGNIR_BASE+"/clear",{cache:"no-store"}); }catch(e){}
+  loadGungnir();
+}
 function cardHd(title, sub, right){
   return `<div class="card-hd"><div><h3>${title}</h3>${sub?`<p class="csub">${sub}</p>`:""}</div>${right||""}</div>`;
 }
@@ -440,6 +467,41 @@ function gungnirSignalCard(){
   </section>`;
 }
 
+function gungnirWatchCard(){
+  const g = state.gungnir, t = state.gungnirToday;
+  let badge, inner;
+  if(!g){
+    badge = `<span class="tag">준비 중</span>`;
+    inner = `<div style="text-align:center;color:${C.textDim};padding:16px 0;font:400 12px var(--body);">${state.gungnirErr?"백엔드 /gungnir 연결 대기 — gungnir.py 배포 후 표시됩니다":"불러오는 중…"}</div>`;
+  } else {
+    const f = g.focus||{};
+    const active = !!f.active_today;
+    badge = active
+      ? `<span style="font:700 10px var(--mono);letter-spacing:.1em;color:${C.up};border:1px solid ${C.up};border-radius:6px;padding:2px 8px;">🟢 ACTIVE</span>`
+      : `<span class="tag">${f.code?"만료 — 오늘 재지정":"미지정"}</span>`;
+    const alarms = (t&&Array.isArray(t.alarms))? t.alarms : [];
+    const rowsHtml = alarms.length
+      ? alarms.slice(-8).reverse().map(a=>`<div style="display:flex;gap:8px;font:400 11px/1.7 var(--mono);color:${C.text};"><span style="color:${C.gold};flex:none;">${esc(a.time)}</span><span>${esc(a.msg)}</span></div>`).join("")
+      : `<div style="font:400 11px var(--body);color:${C.textDim};padding:4px 0;">오늘 알람 없음 — 평소와 같은 흐름</div>`;
+    inner = `
+      <div>
+        <div style="font:700 15px var(--display);color:${C.gold};">${esc(f.name||f.code||"—")}</div>
+        <div style="font:400 10px var(--mono);color:${C.textDim};margin-top:2px;">${esc(f.code||"")}${f.date?(" · "+esc(f.date)):""} · 관찰 ${g.checks_today??0}회 · 알람 ${g.alarms_today??0}건</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:2px;max-height:150px;overflow:auto;">${rowsHtml}</div>
+      ${t&&t.memo?`<p style="margin:0;font:400 11px var(--body);color:${C.textDim};">📝 ${esc(t.memo)}</p>`:""}
+      <div style="display:flex;gap:8px;margin-top:2px;">
+        <button onclick="gungnirFocusPick()" style="flex:1;cursor:pointer;background:transparent;border:1px solid ${C.gold};color:${C.gold};border-radius:8px;padding:7px 0;font:600 11px var(--display);letter-spacing:.08em;">🔱 현재 선택 종목 지정</button>
+        ${f.code?`<button onclick="gungnirClearFocus()" style="cursor:pointer;background:transparent;border:1px solid ${C.textDim};color:${C.textDim};border-radius:8px;padding:7px 10px;font:600 11px var(--display);">해제</button>`:""}
+      </div>
+      <p style="margin:0;font:400 10px var(--body);color:${C.textDim};text-align:center;">궁미르는 예측하지 않는다. 관찰한다 — 판단은 림빅이 합니다.</p>`;
+  }
+  return `<section class="card">
+    ${cardHd("Gungnir Watch","궁미르 현미경 · 하루 한 종목",badge)}
+    ${inner}
+  </section>`;
+}
+
 function judgeVerdictCard(){
   const j = state.judge, m = j && j.mri;
   const stat = (l,v,tone)=>`<div class="stat"><div class="sl">${l}</div><div class="sv" style="color:${tone||C.text};">${v}</div></div>`;
@@ -597,7 +659,7 @@ function renderMain(){
       ${pickerBar()}
       ${marketStatusCard()}${marketScanCard()}${sectorStrengthCard()}
       ${runeScoreCard()}${topRuneStocksCard()}${gungnirSignalCard()}
-      ${judgeVerdictCard()}${draupnirVaultCard()}${riskManagementCard()}
+      ${gungnirWatchCard()}${judgeVerdictCard()}${draupnirVaultCard()}${riskManagementCard()}
       ${vavlogCard()}
     </div>`;
     const ps=document.getElementById("odinPick");
@@ -637,6 +699,7 @@ fetchScan();                    // 부팅 시 지수 1회
 setInterval(fetchScan,60000);   // 60초마다 갱신
 loadVavlog(); setInterval(loadVavlog,60000);   // VAVLOG 실데이터
 loadJudgeMri(); setInterval(loadJudgeMri,60000);   // 선택종목 Judge/MRI 실데이터
+loadGungnir(); setInterval(loadGungnir,60000);   // 🔱 궁미르 관찰 상태
 </script>
 </body>
 </html>
