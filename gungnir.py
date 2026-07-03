@@ -1,5 +1,5 @@
 # ══════════════════════════════════════════════════════════════════════════════
-# 🔱 GUNGNIR v0.1.1 — One Stock Memory Engine (독립 모듈)
+# 🔱 GUNGNIR v0.2 — One Stock Memory Engine · 9 Rings + Today Focus (독립 모듈)
 #    채피(GPT) 설계 × 써니(Claude) 구현 × 림빅 최종결정 · 2026.07.03
 #
 #    철학:  "시장을 예측하지 않는다. 시장을 관찰한다."
@@ -171,6 +171,53 @@ async def _alarm(atype: str, msg: str, price_line: str):
     await _send(text)
     print(f"[GUNGNIR] 🔔 {atype} — {msg}")
 
+# ── v0.2: Supabase 영속화 헬퍼 (Focus 상태 + 9 Rings) ────────────────────────
+def _sb_headers():
+    return {"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}",
+            "Content-Type": "application/json",
+            "Prefer": "resolution=merge-duplicates,return=minimal"}
+
+async def _state_save(key: str, value):
+    """런타임 상태 영속화 — 재배포/재시작 시 Focus 증발 방지 (v0.1 한계 해소)."""
+    if not (SUPABASE_URL and SUPABASE_KEY):
+        return
+    try:
+        async with httpx.AsyncClient(timeout=15) as c:
+            await c.post(f"{SUPABASE_URL}/rest/v1/gungnir_state",
+                         headers=_sb_headers(), params={"on_conflict": "key"},
+                         json=[{"key": key, "value": value,
+                                "updated_at": datetime.now(_dep["kst"]).isoformat()}])
+    except Exception as e:
+        print(f"[GUNGNIR] ⚠️ state_save 실패(무중단): {e}")
+
+async def _state_load(key: str):
+    if not (SUPABASE_URL and SUPABASE_KEY):
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=15) as c:
+            res = await c.get(f"{SUPABASE_URL}/rest/v1/gungnir_state",
+                              headers=_sb_headers(),
+                              params={"key": f"eq.{key}", "select": "value"})
+        rows = res.json()
+        return rows[0]["value"] if rows else None
+    except Exception:
+        return None
+
+async def _rings_fetch():
+    """9 Rings 목록 조회 (Supabase = SSOT)."""
+    if not (SUPABASE_URL and SUPABASE_KEY):
+        return []
+    try:
+        async with httpx.AsyncClient(timeout=15) as c:
+            res = await c.get(f"{SUPABASE_URL}/rest/v1/gungnir_rings",
+                              headers=_sb_headers(),
+                              params={"select": "slot,code,name,active", "order": "slot.asc"})
+        return res.json() if isinstance(res.json(), list) else []
+    except Exception as e:
+        print(f"[GUNGNIR] ⚠️ rings_fetch 실패: {e}")
+        return []
+
+
 # ── 관찰 1회전 ───────────────────────────────────────────────────────────────
 async def _check_once():
     code = _g["focus_code"]
@@ -271,8 +318,16 @@ async def _eod_summary():
 
 # ── 메인 루프 ────────────────────────────────────────────────────────────────
 async def gungnir_loop():
-    print(f"[GUNGNIR] 🔱 v0.1 기동 — 평일 09:00~15:30 KST · {GUNGNIR_INTERVAL_SEC}초 · 하루 한 종목")
+    print(f"[GUNGNIR] 🔱 v0.2 기동 — 9 Rings + Today Focus · 평일 09:00~15:30 KST · {GUNGNIR_INTERVAL_SEC}초")
     await asyncio.sleep(25)   # 서버 완전 기동 대기 (scan 10s·wave 15s·sentinel 20s 뒤)
+    # v0.2: 재시작 시 오늘의 Focus 복원 — 장중 재배포에도 관찰 연속성 유지
+    try:
+        st = await _state_load("focus")
+        if st and st.get("date") == _today() and st.get("code"):
+            _g.update(focus_code=st["code"], focus_name=st.get("name", ""), focus_date=st["date"])
+            print(f"[GUNGNIR] ♻️ Focus 복원 — {_g['focus_name']}({_g['focus_code']})")
+    except Exception as e:
+        print(f"[GUNGNIR] ⚠️ Focus 복원 실패(무중단): {e}")
     while True:
         try:
             if not _g["enabled"] or not _dep:
@@ -333,12 +388,14 @@ async def gungnir_focus(code: str):
         await _ensure_name(code, p.get("name") or "")
     except Exception:
         await _ensure_name(code)
+    await _state_save("focus", {"code": code, "name": _g["focus_name"], "date": _g["focus_date"]})
     await _send(f"🔱 <b>TODAY'S GUNGNIR</b>\n{_g['focus_name'] or code}({code}) 관찰을 시작합니다.\n─\n판단은 림빅이 합니다.")
     return {"ok": True, "focus": _g["focus_code"], "name": _g["focus_name"], "date": _g["focus_date"]}
 
 @gungnir_router.get("/clear")
 async def gungnir_clear():
     _g.update(focus_code=None, focus_name="", focus_date=None)
+    await _state_save("focus", None)
     return {"ok": True, "msg": "관찰 해제"}
 
 @gungnir_router.get("/today")
@@ -359,3 +416,109 @@ async def gungnir_memo(text: str = ""):
 async def gungnir_toggle():
     _g["enabled"] = not _g["enabled"]
     return {"ok": True, "enabled": _g["enabled"]}
+
+# ══ v0.2 — 9 RINGS · 림빅이 임명한 평생 관찰 종목 (Supabase 영속) ══════════════
+# 드라우프니르의 반지: 아흐레마다 8개가 떨어져 9개가 된다 — 발견은 드라우프니르,
+# 평생 관찰은 9 Rings, 오늘의 현미경은 Focus. 판단은 림빅.
+_rings_status_cache = {"ts": 0.0, "data": None}
+RINGS_STATUS_TTL = 300   # 5분 캐시 — KIS 부하 방지 (9종목 × 2콜)
+
+@gungnir_router.get("/rings")
+async def gungnir_rings():
+    """9 Rings 목록 — Supabase가 SSOT."""
+    rings = await _rings_fetch()
+    return {"count": len(rings), "rings": rings,
+            "empty_slots": [s for s in range(1, 10) if s not in {r["slot"] for r in rings}]}
+
+@gungnir_router.get("/rings/add/{code}")
+async def gungnir_rings_add(code: str, slot: int = 0):
+    """반지 임명 — slot 미지정 시 빈 슬롯 중 가장 낮은 번호. 예: /gungnir/rings/add/000660?slot=1"""
+    code = (code or "").strip()
+    if not (len(code) == 6 and code.isdigit()):
+        return {"ok": False, "reason": "invalid_code"}
+    rings = await _rings_fetch()
+    used = {r["slot"] for r in rings}
+    if slot and not (1 <= slot <= 9):
+        return {"ok": False, "reason": "slot_1_to_9"}
+    if not slot:
+        free = [s for s in range(1, 10) if s not in used]
+        if not free:
+            return {"ok": False, "reason": "rings_full_9", "hint": "remove 후 add 하세요"}
+        slot = free[0]
+    # 이름 확정: KIS → judge_history → 코드
+    name = ""
+    try:
+        token = await _dep["get_token"]()
+        p = await _dep["fetch_price"](code, token)
+        name = p.get("name") or ""
+    except Exception:
+        pass
+    if not name or name == code:
+        name = await _resolve_name(code) or code
+    try:
+        async with httpx.AsyncClient(timeout=15) as c:
+            # 같은 코드가 다른 슬롯에 있으면 이동 (unique 충돌 방지)
+            await c.delete(f"{SUPABASE_URL}/rest/v1/gungnir_rings",
+                           headers=_sb_headers(), params={"code": f"eq.{code}"})
+            res = await c.post(f"{SUPABASE_URL}/rest/v1/gungnir_rings",
+                               headers=_sb_headers(), params={"on_conflict": "slot"},
+                               json=[{"slot": slot, "code": code, "name": name, "active": True,
+                                      "updated_at": datetime.now(_dep["kst"]).isoformat()}])
+        ok = res.status_code in (200, 201, 204)
+    except Exception as e:
+        return {"ok": False, "reason": str(e)[:120]}
+    _rings_status_cache["ts"] = 0.0   # 캐시 무효화
+    return {"ok": ok, "slot": slot, "code": code, "name": name}
+
+@gungnir_router.get("/rings/remove/{code}")
+async def gungnir_rings_remove(code: str):
+    try:
+        async with httpx.AsyncClient(timeout=15) as c:
+            await c.delete(f"{SUPABASE_URL}/rest/v1/gungnir_rings",
+                           headers=_sb_headers(), params={"code": f"eq.{code}"})
+    except Exception as e:
+        return {"ok": False, "reason": str(e)[:120]}
+    _rings_status_cache["ts"] = 0.0
+    return {"ok": True, "removed": code}
+
+@gungnir_router.get("/rings/status")
+async def gungnir_rings_status():
+    """9 Rings 상태 색상 — 예측 아닌 산수. 5분 캐시.
+    🔴 상승 추세(전일比 상승 & 5일선 위) · 🔵 하락/조정(하락 & 5일선 아래)
+    🟡 횡보/전환 · ⚪ 데이터 준비 중"""
+    import time as _t
+    if _rings_status_cache["data"] and (_t.time() - _rings_status_cache["ts"]) < RINGS_STATUS_TTL:
+        return _rings_status_cache["data"]
+    rings = await _rings_fetch()
+    out = []
+    try:
+        token = await _dep["get_token"]()
+    except Exception:
+        token = None
+    for r in rings:
+        item = {"slot": r["slot"], "code": r["code"], "name": r.get("name") or r["code"],
+                "state": "⚪", "label": "준비 중", "price": None, "chg": None}
+        if token:
+            try:
+                p = await _dep["fetch_price"](r["code"], token)
+                await asyncio.sleep(0.3)
+                rows = await _dep["fetch_daily_rows"](r["code"], token)
+                await asyncio.sleep(0.3)
+                closes = [int(str(x.get("stck_clpr", 0)).replace(",", "") or 0) for x in (rows or [])]
+                if len(closes) >= 5:
+                    ma5 = sum(closes[:5]) / 5
+                    price, chg = p["price"], p["change_pct"]
+                    if chg > 0 and price > ma5:
+                        item.update(state="🔴", label="상승 추세")
+                    elif chg < 0 and price < ma5:
+                        item.update(state="🔵", label="하락/조정")
+                    else:
+                        item.update(state="🟡", label="횡보/전환")
+                    item.update(price=price, chg=chg)
+            except Exception:
+                pass   # ⚪ 유지 — 가짜 데이터 금지
+        out.append(item)
+    data = {"asof": datetime.now(_dep["kst"]).strftime("%H:%M"), "rings": out,
+            "focus": _g["focus_code"], "cache_sec": RINGS_STATUS_TTL}
+    _rings_status_cache.update(ts=_t.time(), data=data)
+    return data

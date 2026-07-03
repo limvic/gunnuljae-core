@@ -271,6 +271,32 @@ async function gungnirClearFocus(){
   try{ await fetch(GUNGNIR_BASE+"/clear",{cache:"no-store"}); }catch(e){}
   loadGungnir();
 }
+/* v0.2 — 9 Rings (림빅이 임명한 평생 관찰 종목) */
+async function loadRings(){
+  try{
+    const r = await fetch(GUNGNIR_BASE+"/rings/status",{cache:"no-store"});
+    state.rings = await r.json();
+  }catch(e){ state.rings = null; }
+  renderMain();
+}
+async function ringFocus(code){
+  try{ await fetch(`${GUNGNIR_BASE}/focus/${code}`,{cache:"no-store"}); }catch(e){}
+  loadGungnir();
+}
+async function ringAddPick(){
+  if(!state.pick){ alert("먼저 상단에서 종목을 선택하세요"); return; }
+  try{
+    const r = await fetch(`${GUNGNIR_BASE}/rings/add/${state.pick}`,{cache:"no-store"});
+    const d = await r.json();
+    if(!d.ok) alert("임명 실패: "+(d.reason||"?"));
+  }catch(e){ alert("백엔드 연결 실패"); }
+  loadRings();
+}
+async function ringRemove(code, name){
+  if(!confirm(`Ring 해제: ${name}(${code})?`)) return;
+  try{ await fetch(`${GUNGNIR_BASE}/rings/remove/${code}`,{cache:"no-store"}); }catch(e){}
+  loadRings();
+}
 function cardHd(title, sub, right){
   return `<div class="card-hd"><div><h3>${title}</h3>${sub?`<p class="csub">${sub}</p>`:""}</div>${right||""}</div>`;
 }
@@ -490,6 +516,20 @@ function gungnirWatchCard(){
       </div>
       <div style="display:flex;flex-direction:column;gap:2px;max-height:150px;overflow:auto;">${rowsHtml}</div>
       ${t&&t.memo?`<p style="margin:0;font:400 11px var(--body);color:${C.textDim};">📝 ${esc(t.memo)}</p>`:""}
+      ${(function(){
+        const R = state.rings, rr = R&&Array.isArray(R.rings)? R.rings : [];
+        const chips = rr.map(x=>{
+          const isFocus = f.code && x.code===f.code;
+          return `<span onclick="ringFocus('${esc(x.code)}')" oncontextmenu="event.preventDefault();ringRemove('${esc(x.code)}','${esc(x.name)}')" title="탭=오늘의 궁미르 지정 · 길게=해제" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;border:1px solid ${isFocus?C.gold:'rgba(255,255,255,.14)'};border-radius:999px;padding:3px 9px;font:500 10px var(--mono);color:${isFocus?C.gold:C.text};">${x.state} ${esc(x.name)}</span>`;
+        }).join("");
+        return `<div style="border-top:1px solid rgba(255,255,255,.07);padding-top:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <span style="font:700 10px var(--mono);letter-spacing:.12em;color:${C.textDim};">🔱 9 RINGS ${rr.length}/9${R&&R.asof?` · ${esc(R.asof)}`:""}</span>
+            <span onclick="ringAddPick()" style="cursor:pointer;font:600 10px var(--display);color:${C.gold};">＋ 현재 종목 임명</span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">${chips || `<span style="font:400 11px var(--body);color:${C.textDim};">아직 임명된 반지가 없습니다 — 종목 선택 후 ＋ 를 누르세요</span>`}</div>
+        </div>`;
+      })()}
       <div style="display:flex;gap:8px;margin-top:2px;">
         <button onclick="gungnirFocusPick()" style="flex:1;cursor:pointer;background:transparent;border:1px solid ${C.gold};color:${C.gold};border-radius:8px;padding:7px 0;font:600 11px var(--display);letter-spacing:.08em;">🔱 현재 선택 종목 지정</button>
         ${f.code?`<button onclick="gungnirClearFocus()" style="cursor:pointer;background:transparent;border:1px solid ${C.textDim};color:${C.textDim};border-radius:8px;padding:7px 10px;font:600 11px var(--display);">해제</button>`:""}
@@ -700,6 +740,7 @@ setInterval(fetchScan,60000);   // 60초마다 갱신
 loadVavlog(); setInterval(loadVavlog,60000);   // VAVLOG 실데이터
 loadJudgeMri(); setInterval(loadJudgeMri,60000);   // 선택종목 Judge/MRI 실데이터
 loadGungnir(); setInterval(loadGungnir,60000);   // 🔱 궁미르 관찰 상태
+loadRings(); setInterval(loadRings,300000);   // 🔱 9 Rings (5분 — 백엔드 캐시와 동기)
 </script>
 </body>
 </html>
