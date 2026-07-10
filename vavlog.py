@@ -1,5 +1,5 @@
 """
-📒 VAVLOG v1.0 — Wave Log (매매 복기 로그)
+📒 VAVLOG v1.1 — Wave Log (매매 복기 로그 + 🔁 9일의 루프 프로세스 채점)
 ==========================================
 설계: 림빅(결정) × 채피(스펙) × 써니(구현) · 2026.06.15
 원칙:
@@ -67,6 +67,17 @@ class VavlogEntry(BaseModel):
     entry_verdict: Optional[str] = None
     emotion:       Optional[str] = None   # 자신감/중립/불안/조급 (선택)
     source: str = "hub"
+    # ── 🔁 9일의 루프 v1.0 — 프로세스 채점 (2026.07 · 결과가 아니라 과정을 채점한다)
+    step_engine:   Optional[bool] = None  # ①엔진 발굴
+    step_mri:      Optional[bool] = None  # ②Judge MRI
+    step_chart:    Optional[bool] = None  # ③차트 위치
+    step_supply:   Optional[bool] = None  # ④수급/거래량
+    step_chappy:   Optional[bool] = None  # ⑤채피 의견
+    step_sunny:    Optional[bool] = None  # ⑥써니 데이터 확인
+    step_limvic:   Optional[bool] = None  # ⑦림빅 최종판단
+    stop_preset:   Optional[bool] = None  # ⑧손절선 사전 설정 — 미입력 시 planned_stop 실측으로 자동 도출
+    stop_kept:     Optional[bool] = None  # 손절 준수 — 미입력 시 실측 교차검증으로 자동 도출
+    emotion_trade: Optional[bool] = None  # 감정매매 여부 — 자기신고 (자동 도출 없음: 마음은 실측 불가)
 
 
 def _enrich(e: VavlogEntry) -> dict:
@@ -96,6 +107,19 @@ def _enrich(e: VavlogEntry) -> dict:
     if (e.exit_reason or "") == "수동익절" and pnl_gross is not None and pnl_gross < 0:
         rv = True
     row["rule_violation"] = rv
+
+    # ── 🔁 9일의 루프 — 실측 우선 자동 도출 (자기기록 왜곡 방지, 기존 철학 그대로)
+    # ⑧손절선 사전 설정: 체크박스가 아니라 planned_stop 존재 여부가 곧 증거
+    if e.stop_preset is None:
+        row["stop_preset"] = e.planned_stop is not None
+    # 손절 준수: 계획 STOP과 실제 청산의 교차검증 (명시 입력 시 존중)
+    if e.stop_kept is None and e.planned_stop and e.sell_price:
+        if e.sell_price <= e.planned_stop:
+            row["stop_kept"] = (e.exit_reason or "") == "손절"   # 이탈했는데 손절 아님 = 미준수
+        else:
+            row["stop_kept"] = True                              # STOP 위에서 청산 = 준수
+    # ⚠️ process_score는 DB generated column — 절대 전송하지 않는다 (점수는 8칸의 합으로만 존재)
+    row.pop("process_score", None)
     return row
 
 
@@ -114,12 +138,14 @@ async def vavlog_save(e: VavlogEntry):
             )
             r.raise_for_status()
             saved = r.json()
+        saved_row = saved[0] if isinstance(saved, list) and saved else saved
         return {
             "ok": True,
-            "saved": saved[0] if isinstance(saved, list) and saved else saved,
+            "saved": saved_row,
             "pnl_gross": row["pnl_gross"],
             "pnl_pct": row["pnl_pct"],
             "rule_violation": row["rule_violation"],
+            "process_score": (saved_row or {}).get("process_score"),   # 🔁 이번 매매 과정 점수 /8 (DB 자동계산)
         }
     except Exception as ex:
         return {"ok": False, "reason": f"{type(ex).__name__}: {ex}"}
@@ -183,11 +209,13 @@ async def vavlog_stats(month: Optional[str] = None):
     best = max(closed, key=lambda x: x["pnl_gross"])
     worst = min(closed, key=lambda x: x["pnl_gross"])
     rule_ok = sum(1 for x in closed if not x.get("rule_violation"))
+    proc = [x["process_score"] for x in closed if x.get("process_score") is not None]
 
     return {
         "ok": True,
         "month": month,
         "n": n,
+        "avg_process": round(sum(proc) / len(proc), 2) if proc else None,   # 🔁 과정 점수 /8
         "winrate": round(len(wins) / n * 100, 1),
         "realized_pnl": sum(x["pnl_gross"] for x in closed),
         "avg_win_pct": avg_win,
