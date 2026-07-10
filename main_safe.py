@@ -1472,6 +1472,11 @@ async def judge_history_run_now():
 from gungnir import register_gungnir, gungnir_loop, gungnir_router
 app.include_router(gungnir_router)
 
+# ── 🔁 DRAUPNIR LOOP v1.0 — 9일의 루프 · 프로세스 채점 (독립 모듈 · 2026.07) ──
+# 결과가 아니라 과정을 채점한다. /loop/daily(점수만) · /loop/quarter(수익률) · /loop/mark
+from draupnir_loop import loop_router
+app.include_router(loop_router)
+
 
 def _wave_build_headers(token: str) -> dict:
     """KIS 공통 헤더 (현재가 tr_id 기준)."""
