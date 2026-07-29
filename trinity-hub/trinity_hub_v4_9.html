@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>🔱 Trinity HUB v4.9 UTOPIA</title>
+<title>🔱 Trinity HUB v4.8 UTOPIA</title>
 <style>
 :root{
   --bg:#05070c; --surface:#0c111b; --surface2:#101726; --border:#1b2438;
@@ -686,7 +686,7 @@ body{padding-bottom:74px;}
   <div class="hd-top">
     <div>
       <div class="hd-title">🔱 TRINITY</div>
-      <div class="hd-sub">DECISION CENTER · v4.9 UTOPIA</div>
+      <div class="hd-sub">DECISION CENTER · v4.8 UTOPIA</div>
     </div>
     <div class="storm st-cloud" id="stormCard" onclick="explainStorm()">
       <div class="st-top"><span class="st-emoji" id="stEmoji">⛅</span><span class="st-score" id="stScore">--<small>STORM</small></span></div>
@@ -859,10 +859,6 @@ body{padding-bottom:74px;}
       <div class="vl-reasons" id="vlcReasons"></div></div>
     <div class="vl-row"><label class="vl-lbl">그때 감정 (선택 · 패턴 학습용, 자책 X)</label>
       <div class="vl-emos" id="vlcEmos"></div></div>
-    <div class="vl-row"><label class="vl-lbl">🔁 프로세스 채점 (진입 때 거친 단계만 · ⑧손절선은 자동)</label>
-      <div class="vl-reasons" id="vlcLoop"></div></div>
-    <div class="vl-row"><label class="vl-lbl">감정매매였나요? (자기신고 · 자책 X)</label>
-      <div class="vl-reasons" id="vlcEmoTrade"></div></div>
     <div class="vl-row"><label class="vl-lbl">세후 실현손익 (토스 영수증 · 선택)</label>
       <input class="vl-in" id="vlcNet" inputmode="numeric" placeholder="예: 50528"></div>
     <div class="vl-calc" id="vlcCalc">세전 손익 — 매도가·수량 입력 시 자동 계산</div>
@@ -950,7 +946,6 @@ body{padding-bottom:74px;}
       <div class="den-field"><label>실제 손절가 <span class="den-hint">(비우면 Judge 제안값)</span></label><input id="denmStop" inputmode="numeric" placeholder="Judge 제안값 자동"></div>
       <div class="den-field"><label>실제 목표가 <span class="den-hint">(비우면 Judge 제안값)</span></label><input id="denmTarget" inputmode="numeric" placeholder="Judge 제안값 자동"></div>
       <div class="den-field"><label>진입 이유</label><div class="den-tags" id="denmTags"></div></div>
-      <div class="den-field"><label>🔁 프로세스 채점 <span class="den-hint">(진입 전 멈춤 · 실제로 거친 단계만 · ⑧손절선은 손절가 입력 시 자동 ✓)</span></label><div class="den-tags" id="denmLoop"></div></div>
       <div class="den-field"><label>메모 <span class="den-hint">(선택)</span></label><input id="denmMemo" placeholder="한 줄 메모"></div>
       <div class="den-modal-ft"><button class="dop-btn ghost" id="denmCancel">취소</button><button class="dop-btn" id="denmSave">진입 확정</button></div>
     </div>
@@ -982,8 +977,7 @@ body{padding-bottom:74px;}
   var n=0, t=setInterval(function(){ fit(); if(++n>10) clearInterval(t); }, 1500); // 내부 비동기 렌더 안정화까지만
 })();
 
-/* 🔱 사이드바 아바타 둘레 = 드라우프니르 9고리.
-   v1.3.2: localStorage(trinity_draupnir_cycle) 단일 SSOT — odin DOM 폴백·폴링 제거 (구버전 MOCK 잔재 정리) */
+/* 🔱 사이드바 아바타 둘레 = 드라우프니르 9고리. odin Vault(MOCK.vault)의 day/cycle을 그대로 미러 */
 (function(){
   var ring=document.getElementById('drmRing'), cap=document.getElementById('drmCap');
   if(!ring) return;
@@ -1000,20 +994,26 @@ body{padding-bottom:74px;}
     if(ava){ ava.classList.remove('complete'); if(day>=cycle && day>0){ void ava.offsetWidth; ava.classList.add('complete'); } }
   };
   window.drmRenderRing(0,9); // 초기 빈 고리 (가짜 숫자 표시 안 함)
-  // SSOT: 실전 사이클(localStorage) 단일 소스. 사이클 없으면 빈 고리 0/9 유지.
+  // SSOT: ① 실전 사이클(localStorage) 우선 → ② 없으면 odin 화면(DOM) 폴백
   function readCycle(){ try{ var c=JSON.parse(localStorage.getItem('trinity_draupnir_cycle')); if(c&&c.status==='ACTIVE'&&typeof c.day==='number') return c; }catch(e){} return null; }
+  function readOdinDom(){ try{
+      var doc=document.getElementById('draupnirFrame').contentWindow.document;
+      var all=doc.querySelectorAll('.ring-row .ring');
+      if(all.length) return { day:doc.querySelectorAll('.ring-row .ring.on').length, cycleLength:all.length };
+    }catch(e){} return null; }
   window.drmSyncRing=function(){
     var c=readCycle(); if(c){ window.drmRenderRing(c.day, c.cycleLength||9); return true; }
-    window.drmRenderRing(0,9); return false;
+    var o=readOdinDom(); if(o){ window.drmRenderRing(o.day, o.cycleLength); return true; }
+    return false;
   };
+  var k=0, s=setInterval(function(){ if(window.drmSyncRing()||++k>25) clearInterval(s); }, 700);
+  var ff=document.getElementById('draupnirFrame'); if(ff) ff.addEventListener('load', window.drmSyncRing);
 })();
 
-/* 🔱 DRAUPNIR 실전 운용 v1.3.2 — Cycle + 후보 8종목 (localStorage · 주문 기능 없음)
-   v1.3.2 안정화: 청산 시 /vavlog 복기 저장 연결 (실패 시 보존+재전송) · 리포트 후보수 표기 수정 · 종료 확인창 */
+/* 🔱 DRAUPNIR 실전 운용 v1.0 — Cycle + 후보 8종목 (localStorage · 주문 기능 없음) */
 (function(){
   var K_CYC='trinity_draupnir_cycle', K_CAND='trinity_draupnir_candidates', K_SEQ='trinity_draupnir_seq';
   var K_ENTRY='trinity_draupnir_entries';
-  var DR_VAVLOG_API='https://fastapi-production-f631.up.railway.app/vavlog';
   function getEntries(){ return load(K_ENTRY,[]); }
   function saveEntries(a){ save(K_ENTRY,a); }
   var MAX=8, LEN=9;
@@ -1032,7 +1032,7 @@ body{padding-bottom:74px;}
   function syncRing(){
     var c=getCycle();
     if(c && c.status==='ACTIVE'){ if(window.drmRenderRing) window.drmRenderRing(c.day, c.cycleLength||LEN); }
-    else if(window.drmSyncRing){ window.drmSyncRing(); } // 사이클 없으면 빈 고리 0/9 (v1.3.2 SSOT)
+    else if(window.drmSyncRing){ window.drmSyncRing(); } // 사이클 없으면 odin 데모 폴백
   }
 
   function renderCycle(){
@@ -1088,11 +1088,7 @@ body{padding-bottom:74px;}
     save(K_CYC,c); renderCycle(); syncRing();
   }
   function endCycle(){
-    var c=getCycle(); if(!c) return;
-    // v1.3.2 P4: 미청산 포지션 확인 (차단 아님 — 판단은 림빅)
-    var open=getEntries().filter(function(e){ return e.cycleId===c.id && e.status==='HOLDING'; }).length;
-    if(open>0 && !confirm('청산 안 된 포지션 '+open+'건이 있습니다. 그래도 종료할까요?')) return;
-    c.status='COMPLETE'; save(K_CYC,c); renderAll(); syncRing();
+    var c=getCycle(); if(!c) return; c.status='COMPLETE'; save(K_CYC,c); renderAll(); syncRing();
     if(window.toast) toast('사이클 종료 — 복기 후 새 사이클을 시작하세요');
   }
   function val(id){ var e=document.getElementById(id); return e? e.value.trim():''; }
@@ -1119,15 +1115,6 @@ body{padding-bottom:74px;}
   // ── v1.3.1 진입 모달 (Judge 제안 + 실제 입력 분리 저장) ──
   var REASONS=['Recovery','Momentum','Break','Candidate','재매수','기타'];
   var _mIdx=-1, _mSnap=null, _mReason='Candidate';
-  // 🔁 9일의 루프 — 8단계 합의 프로세스 채점 (⑧손절선은 서버가 planned_stop 실측으로 자동 도출)
-  var LOOP_STEPS=[['step_engine','①엔진'],['step_mri','②MRI'],['step_chart','③차트'],['step_supply','④수급'],
-                  ['step_chappy','⑤채피'],['step_sunny','⑥써니'],['step_limvic','⑦림빅']];
-  var _mLoop={};
-  function renderLoopChips(){
-    var box=document.getElementById('denmLoop'); if(!box) return;
-    box.innerHTML=LOOP_STEPS.map(function(s){
-      return '<span class="den-tag'+(_mLoop[s[0]]?' on':'')+'" data-loop="'+s[0]+'">'+s[1]+'</span>'; }).join('');
-  }
   function renderTags(){
     var box=document.getElementById('denmTags'); if(!box) return;
     box.innerHTML=REASONS.map(function(r){ return '<span class="den-tag'+(r===_mReason?' on':'')+'" data-reason="'+esc(r)+'">'+esc(r)+'</span>'; }).join('');
@@ -1136,7 +1123,7 @@ body{padding-bottom:74px;}
     var cs=getCands(), x=cs[i]; if(!x) return;
     if(x.status==='ENTERED'){ if(window.toast) toast('이미 진입한 종목입니다'); return; }
     var c=getCycle(); if(!c||c.status!=='ACTIVE'){ if(window.toast) toast('진행 중인 사이클이 없습니다 🔱'); return; }
-    _mIdx=i; _mReason='Candidate'; _mLoop={};
+    _mIdx=i; _mReason='Candidate';
     var snap={ grade:x.judgeGrade||'', rune:x.runeScore||'', rr:null, stop:null, target:null, price:null };
     try{
       if(x.code && typeof fetchJudge==='function'){
@@ -1155,7 +1142,6 @@ body{padding-bottom:74px;}
     document.getElementById('denmTarget').value = snap.target!=null?snap.target:'';
     document.getElementById('denmMemo').value='';
     renderTags();
-    renderLoopChips();
     document.getElementById('denModal').style.display='flex';
   }
   function closeEntryModal(){ var m=document.getElementById('denModal'); if(m) m.style.display='none'; _mIdx=-1; _mSnap=null; }
@@ -1176,7 +1162,6 @@ body{padding-bottom:74px;}
       entryDate:today(), day:c.day, rank:_mIdx+1, sector:x.sector||'', market:mkt,
       judge:{ grade:_mSnap?_mSnap.grade:'', rune:_mSnap?_mSnap.rune:'', rr:_mSnap?_mSnap.rr:null, stop:_mSnap?_mSnap.stop:null, target:_mSnap?_mSnap.target:null, price:_mSnap?_mSnap.price:null },
       actual:{ entryPrice:price, qty:qty, stop:aStop, target:aTgt, reason:_mReason, memo:memo },
-      loop:Object.assign({},_mLoop),          // 🔁 진입 순간의 프로세스 채점 (결과 알기 전)
       status:'HOLDING', exit:null });
     saveEntries(es);
     x.status='ENTERED'; save(K_CAND,cs);
@@ -1184,40 +1169,7 @@ body{padding-bottom:74px;}
     if(window.toast) toast('🎯 진입 확정: '+(x.name||x.code)+' '+qty+'주 @ '+won(price)+' · '+_mReason);
   }
   function daysBetween(a,b){ try{ var d1=new Date(a), d2=new Date(b); var n=Math.round((d2-d1)/86400000); return isNaN(n)?0:Math.max(0,n); }catch(e){ return 0; } }
-  // ── v1.3.2 P1: Draupnir 청산 → /vavlog 복기 저장 (자동주문 아님 · 기록만) ──
-  //    localStorage가 SSOT. POST 실패해도 기록은 보존, vavlogSyncPending 플래그만 남긴다.
-  function _entryToVavlogRec(e){
-    var A=e.actual||{}, J=e.judge||{}, X=e.exit||{};
-    var rec={ code:e.code||'', name:e.name||'', buy_price:A.entryPrice??null, sell_price:X.exitPrice??null,
-      qty:A.qty??null, pnl_net:null, exit_reason:X.exitReason||'청산', emotion:null,
-      entry_date:e.entryDate||null, exit_date:X.exitDate||null,
-      planned_stop:(A.stop!=null?A.stop:(J.stop!=null?J.stop:null)),
-      entry_grade:J.grade||null, entry_rr:J.rr??null, entry_score:J.rune?Number(J.rune)||null:null,
-      entry_verdict:null, source:'draupnir' };
-    // 🔁 진입 순간 채점 병합 — 체크한 칸만 true 전송 (미체크=null → 점수 0 처리)
-    var L=e.loop||{};
-    for(var k in L){ if(k.indexOf('step_')===0 && L[k]) rec[k]=true; }
-    return rec;
-  }
-  async function _postEntryVavlog(e){
-    try{
-      var r=await fetch(DR_VAVLOG_API,{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify(_entryToVavlogRec(e)),signal:AbortSignal.timeout(10000)});
-      var d=await r.json();
-      return !!(d&&d.ok);
-    }catch(err){ return false; }
-  }
-  async function _syncPendingVavlog(){  // 부팅 시 1회 — 미동기 청산 재전송
-    var es=getEntries(), dirty=false;
-    for(var i=0;i<es.length;i++){
-      var e=es[i];
-      if(e.status==='CLOSED'&&e.exit&&e.vavlogSyncPending){
-        if(await _postEntryVavlog(e)){ e.vavlogSyncPending=false; dirty=true; }
-      }
-    }
-    if(dirty){ saveEntries(es); renderEntries(); if(window.toast) toast('📒 미동기 청산 복기 저장 완료'); }
-  }
-  async function closeEntry(id){
+  function closeEntry(id){
     var es=getEntries(), e=null;
     for(var k=0;k<es.length;k++){ if(es[k].id===id){ e=es[k]; break; } }
     if(!e) return;
@@ -1231,14 +1183,8 @@ body{padding-bottom:74px;}
     var hold=daysBetween(e.entryDate, today());
     e.exit={ exitPrice:exitP, exitDate:today(), exitReason:reason, pnlPct:pnlPct, pnlAmount:pnlAmt, holdDays:hold };
     e.status='CLOSED';
-    e.vavlogSyncPending=true;                 // 전송 성공 확인 전까지 대기 표시
     saveEntries(es); renderEntries(); renderReport();
     if(window.toast) toast('청산: '+e.name+' '+reason+(pnlPct!=null?' '+(pnlPct>=0?'+':'')+pnlPct+'%':'')+(pnlAmt!=null?' ('+(pnlAmt>=0?'+':'')+won(pnlAmt)+'원)':''));
-    var ok=await _postEntryVavlog(e);         // 복기 저장 (Supabase)
-    var es2=getEntries();                     // 저장 사이 변경 대비 재로드
-    for(var m=0;m<es2.length;m++){ if(es2[m].id===id){ es2[m].vavlogSyncPending=!ok; break; } }
-    saveEntries(es2); renderEntries();
-    if(window.toast) toast(ok?'📒 복기 저장 완료 (VAVLOG)':'📒 복기 저장 대기 — 다음 접속 시 자동 재전송');
   }
   function renderEntries(){
     var es=getEntries();
@@ -1257,8 +1203,7 @@ body{padding-bottom:74px;}
         var rsn=X.exitReason||X.reason||'청산';
         var col=(p>=0?'#22c55e':'#ef4444');
         var extra=(X.pnlAmount!=null?' '+(X.pnlAmount>=0?'+':'')+won(X.pnlAmount)+'원':'')+(X.holdDays!=null?' · '+X.holdDays+'일':'');
-        var pend=e.vavlogSyncPending?' <span style="color:#eab308;font-size:10px">⟳ 복기저장 대기</span>':'';
-        return '<div class="dop-item den-closed"><span class="nm">'+esc(e.name)+pend+'</span>'
+        return '<div class="dop-item den-closed"><span class="nm">'+esc(e.name)+'</span>'
           +'<span class="den-snap">'+jtag+atag+' · '+snap+' → '+esc(rsn)+extra+'</span>'
           +'<span class="gr" style="color:'+col+';border-color:'+col+'">'+(p>=0?'+':'')+p+'%</span></div>';
       }
@@ -1294,14 +1239,12 @@ body{padding-bottom:74px;}
     var body=document.getElementById('dopReportBody'), lbl=document.getElementById('dopReportCycle');
     if(!body) return;
     var c=getCycle(); if(lbl) lbl.textContent=c?c.id:'—';
-    var R=computeReport(c?c.id:null);
-    // v1.3.2: 후보 수는 진행 중(ACTIVE) 사이클일 때만 현재값 — 과거 사이클엔 '—' (오표기 방지)
-    var candsTxt=(c&&c.status==='ACTIVE')?(getCands().length+'개'):'—';
+    var R=computeReport(c?c.id:null), cands=getCands().length;
     if(R.entered===0){ body.innerHTML='<div class="dop-empty" style="padding:4px 0">진입 기록이 없습니다 — 후보에서 진입하면 성과가 집계됩니다.</div>'; return; }
     function cell(l,v){ return '<div class="rep-cell"><div class="l">'+l+'</div><div class="v">'+v+'</div></div>'; }
     function sign(p){ return p==null?'—':(p>=0?'+':'')+p+'%'; }
     var g='<div class="rep-grid">'
-      +cell('후보', candsTxt)
+      +cell('후보', cands+'개')
       +cell('진입', R.entered+'개')
       +cell('청산', R.closed+'개')
       +cell('익절/손절', R.win+' / '+R.loss+(R.even?' · 본'+R.even:''))
@@ -1336,26 +1279,18 @@ body{padding-bottom:74px;}
     var t=e.target.closest&&e.target.closest('.den-tag'); if(!t) return;
     _mReason=t.getAttribute('data-reason'); renderTags();
   });
-  // 🔁 프로세스 채점 칩 토글 (다중 선택)
-  var _lg=document.getElementById('denmLoop'); if(_lg) _lg.addEventListener('click',function(e){
-    var t=e.target.closest&&e.target.closest('.den-tag'); if(!t) return;
-    var k=t.getAttribute('data-loop'); if(!k) return;
-    _mLoop[k]=!_mLoop[k]; renderLoopChips();
-  });
   var entryListEl=document.getElementById('dopEntryList');
   if(entryListEl) entryListEl.addEventListener('click',function(e){
     var cx=e.target.closest&&e.target.closest('.den-x.close'); if(cx){ closeEntry(+cx.getAttribute('data-close')); return; }
   });
   renderAll();
-  syncRing();               // v1.3.2: 부팅 시 아바타링 즉시 동기화 (폴링 제거 대체)
-  _syncPendingVavlog();     // v1.3.2: 미동기 청산 복기 자동 재전송
 })();
 </script>
 <!-- ⬆⬆⬆ 🔱 DRAUPNIR 악세사리 END ⬆⬆⬆ -->
 
 <footer>
   <b>판단은 인간 · 구조는 AI · 실행은 시스템</b><br>
-  엔진은 숨고, 결정만 남는다 — Trinity HUB v4.9 UTOPIA 🔱
+  엔진은 숨고, 결정만 남는다 — Trinity HUB v4.8 UTOPIA 🔱
 </footer>
 
   </div>
@@ -1416,12 +1351,20 @@ async function fetchTemp(){
     else if(avg > -0.5){ pill.className='temp-pill temp-neutral'; pill.innerHTML='⚪ WATCH <small>관망</small>'; }
     else { pill.className='temp-pill temp-defense'; pill.innerHTML='🔴 DEFENSE <small>방어</small>'; }
     const f = (x)=> x==null?'--':`<b class="${x>=0?'up':'down'}">${x>0?'+':''}${Number(x).toFixed(2)}%</b>`;
+    // 지수 = 현재값 + 등락률 함께 표시. price 결측 시 등락률만 (가짜값 금지 — KIS 실측 원칙)
+    const idx = (o)=>{
+      if(o==null) return '--';
+      const pv = o.price!=null
+        ? Number(o.price).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})+' '
+        : '';
+      return pv + f(o.change_pct);
+    };
     const vix = d.vix, fx = d.usdkrw;
     const vixTxt = vix?.price!=null ? `${Number(vix.price).toFixed(1)} ${f(vix.change_pct)}` : '--';
     const fxTxt  = fx?.price!=null ? `${Math.round(fx.price).toLocaleString()}원 ${f(fx.change_pct)}` : '--';
     $('tempDetail').innerHTML =
-      `<span>KOSPI ${f(ks)}</span><span>KOSDAQ ${f(kq)}</span><span>NASDAQ ${f(d.nasdaq?.change_pct)}</span>`+
-      `<span>S&P ${f((d.sp500||d.snp500)?.change_pct)}</span><span>VIX ${vixTxt}</span><span>환율 ${fxTxt}</span>`;
+      `<span>KOSPI ${idx(d.kospi)}</span><span>KOSDAQ ${idx(d.kosdaq)}</span><span>NASDAQ ${idx(d.nasdaq)}</span>`+
+      `<span>S&P ${idx(d.sp500||d.snp500)}</span><span>VIX ${vixTxt}</span><span>환율 ${fxTxt}</span>`;
     renderStorm(computeStorm(d));        // ⛈️ v3.9 — 같은 실측으로 Storm Index 산출
     _lastSnapTs = d.ts || Math.floor(Date.now()/1000);
     renderMacro();                       // 🧭 v4.0 — 시장상태·기준시각·FED
@@ -2552,30 +2495,17 @@ function kstDate(){ const n=new Date(Date.now()+(new Date().getTimezoneOffset()*
   return n.toISOString().slice(0,10); }
 const VL_REASONS=['목표가도달','손절','Judge경고','시스템종료','수동익절','기타'];
 const VL_EMOS=[['자신감','😀'],['중립','😐'],['불안','😨'],['조급','😡']];
-const VL_LOOP=[['step_engine','①엔진'],['step_mri','②MRI'],['step_chart','③차트'],['step_supply','④수급'],
-               ['step_chappy','⑤채피'],['step_sunny','⑥써니'],['step_limvic','⑦림빅']];
-let _vlIdx=null, _vlReason=null, _vlEmo=null, _vlLoop={}, _vlEmoTrade=null;
-
-function renderVlLoop(){
-  $('vlcLoop').innerHTML = VL_LOOP.map(([k,t])=>`<span class="vl-chip${_vlLoop[k]?' on':''}" onclick="toggleVlLoop('${k}')">${t}</span>`).join('');
-}
-function toggleVlLoop(k){ _vlLoop[k]=!_vlLoop[k]; renderVlLoop(); }
-function renderVlEmoTrade(){
-  $('vlcEmoTrade').innerHTML = [['false','아니오 — 계획대로'],['true','예 — 감정이 이겼음']]
-    .map(([v,t])=>`<span class="vl-chip${String(_vlEmoTrade)===v?' on':''}" onclick="pickEmoTrade(${v})">${t}</span>`).join('');
-}
-function pickEmoTrade(v){ _vlEmoTrade=v; renderVlEmoTrade(); }
+let _vlIdx=null, _vlReason=null, _vlEmo=null;
 
 function openCloseModal(i){
   const h=holds[i]; if(!h) return;
-  _vlIdx=i; _vlReason=null; _vlEmo=null; _vlLoop={}; _vlEmoTrade=null;
+  _vlIdx=i; _vlReason=null; _vlEmo=null;
   $('vlcTitle').textContent=`청산 기록 — ${h.name}`;
   $('vlcSell').value = h.price!=null?h.price:'';
   $('vlcQty').value  = h.qty||'';
   $('vlcNet').value  = '';
   $('vlcReasons').innerHTML = VL_REASONS.map(r=>`<span class="vl-chip" onclick="pickReason(this,'${r}')">${r}</span>`).join('');
   $('vlcEmos').innerHTML = VL_EMOS.map(([k,e])=>`<span class="vl-emo" title="${k}" onclick="pickEmo(this,'${k}')">${e}</span>`).join('');
-  renderVlLoop(); renderVlEmoTrade();
   vlCalc();
   $('vlcSell').oninput=vlCalc; $('vlcQty').oninput=vlCalc;
   $('vlClose').classList.add('show');
@@ -2608,77 +2538,45 @@ async function vlSubmit(){
     entry_grade:h.entry?.grade||null, entry_rr:h.entry?.rr??null,
     entry_score:h.entry?.score??null, entry_verdict:h.entry?.verdict||null,
     source:'hub' };
-  // 🔁 9일의 루프 — 체크한 칸만 true 전송 · 감정매매는 자기신고
-  for(const k in _vlLoop){ if(_vlLoop[k]) rec[k]=true; }
-  if(_vlEmoTrade!==null) rec.emotion_trade=_vlEmoTrade;
   toast('기록 중…');
   try{
     const r=await fetch(`${RAIL_MAIN}/vavlog`,{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify(rec),signal:AbortSignal.timeout(10000)});
     const d=await r.json();
     if(d.ok){
-      const ps=d.process_score!=null?` 🔁 과정 ${d.process_score}/8`:'';
-      addFeed(`📒 청산 기록 — ${h.name}${ps}${d.rule_violation?' ⚠️Rule위반':''}`);
-      holds.splice(_vlIdx,1); closeVlModal(); renderHolds(); toast(`기록 완료 — ${h.name}${ps}`);
+      addFeed(`📒 청산 — ${h.name} ${d.pnl_gross>=0?'+':''}${won(d.pnl_gross)}원${d.rule_violation?' ⚠️Rule위반':''}`);
+      holds.splice(_vlIdx,1); closeVlModal(); renderHolds(); toast(`기록 완료 — ${h.name}`);
     } else { toast('저장 실패: '+(d.reason||'Supabase 확인')); }
   }catch(e){ toast('네트워크 오류 — 잠시 후 재시도'); }
 }
 
 function openVavlog(){ $('vlBook').classList.add('show'); loadBook(); }
 function closeVlBook(){ $('vlBook').classList.remove('show'); }
-// ── 🔁 매일 화면 — 과정만 본다. 수익률 컬럼은 이 화면에 존재하지 않는다. ──
 async function loadBook(){
-  $('vlbSub').innerHTML=`🔁 9일의 루프 — 과정 채점 <span style="float:right;color:var(--teal,#2dd4bf);cursor:pointer;font-weight:700" onclick="loadQuarterView()">📊 분기 성과 →</span>`;
+  const month=kstDate().slice(0,7);
+  $('vlbSub').textContent=`${month} 실측 통계`;
   $('vlbStat').innerHTML='<div class="s"><b>…</b><small>불러오는 중</small></div>';
   $('vlbLog').innerHTML='';
   try{
-    const r=await fetch(`${RAIL_MAIN}/loop/daily?n=60`,{signal:AbortSignal.timeout(10000)});
-    const d=await r.json();
-    if(d.ok&&d.count){
-      const rows=d.entries||[];
-      const scored=rows.filter(x=>x.process_score!=null&&(x.step_engine!==null||x.step_mri!==null||x.stop_preset!==null));
-      const emoN=rows.filter(x=>x.emotion_trade===true).length;
-      const kept=rows.filter(x=>x.stop_kept===true).length, keptBase=rows.filter(x=>x.stop_kept!==null).length;
+    const [sR,lR]=await Promise.all([
+      fetch(`${RAIL_MAIN}/vavlog/stats?month=${month}`,{signal:AbortSignal.timeout(10000)}),
+      fetch(`${RAIL_MAIN}/vavlog?limit=60`,{signal:AbortSignal.timeout(10000)})]);
+    const s=await sR.json(), l=await lR.json();
+    if(s.ok&&s.n){
       $('vlbStat').innerHTML=`
-        <div class="s"><b>${d.avg_process??'--'}<small style="font-size:11px">/8</small></b><small>평균 과정 점수</small></div>
-        <div class="s"><b>${rows.length}건</b><small>기록 (채점 ${scored.length})</small></div>
-        <div class="s"><b>${keptBase?Math.round(kept/keptBase*100)+'%':'--'}</b><small>손절 준수</small></div>
-        <div class="s"><b class="${emoN?'down':'up'}">${emoN}건</b><small>감정매매 신고</small></div>`;
-      $('vlbLog').innerHTML=rows.map(x=>{
-        const sc=x.process_score??0;
-        const cls=sc>=7?'up':(sc>=4?'':'down');
-        return `<div class="vl-le">
-          <div><div class="nm">${x.name||x.code}${x.emotion_trade===true?' 😡':''}${x.stop_kept===false?' ⚠️':''}</div>
-          <div class="dt">${x.exit_date||x.entry_date||''}${x.source?(' · '+x.source):''}</div></div>
-          <div style="text-align:right"><div class="${cls}" style="font-weight:800">🔁 ${sc}/8</div>
-          <div class="dt">${x.stop_preset?'⑧자동✓':''}</div></div>
-        </div>`;}).join('');
-    } else { $('vlbStat').innerHTML=`<div class="s"><b>0건</b><small>${d.ok?'아직 기록 없음':(d.reason||'연결 확인')}</small></div>`; }
-  }catch(e){ $('vlbStat').innerHTML='<div class="s"><b>--</b><small>네트워크 오류</small></div>'; }
-}
-// ── 📊 분기 화면 — 여기서만 수익률을 본다 (의식적 이동) ──
-async function loadQuarterView(){
-  $('vlbSub').innerHTML=`📊 분기 성과 — 여기서만 결과를 봅니다 <span style="float:right;color:var(--teal,#2dd4bf);cursor:pointer;font-weight:700" onclick="loadBook()">← 🔁 과정으로</span>`;
-  $('vlbStat').innerHTML='<div class="s"><b>…</b><small>불러오는 중</small></div>';
-  $('vlbLog').innerHTML='';
-  try{
-    const r=await fetch(`${RAIL_MAIN}/loop/quarter`,{signal:AbortSignal.timeout(10000)});
-    const d=await r.json();
-    if(d.ok&&d.quarters&&d.quarters.length){
-      const q=d.quarters[0];
-      $('vlbStat').innerHTML=`
-        <div class="s"><b class="${(q.total_pnl_net||0)>=0?'up':'down'}">${(q.total_pnl_net||0)>0?'+':''}${won(q.total_pnl_net||0)}</b><small>${q.quarter} 실현손익(세후)</small></div>
-        <div class="s"><b>${q.win_pct??'--'}%</b><small>승률 (${q.trades}건)</small></div>
-        <div class="s"><b>${q.avg_process??'--'}/8</b><small>평균 과정 점수</small></div>
-        <div class="s"><b>${q.stop_kept_pct??'--'}%</b><small>손절 준수율</small></div>
-        <div class="s"><b class="${(q.emotion_pct||0)>0?'down':'up'}">${q.emotion_pct??'--'}%</b><small>감정매매율</small></div>
-        <div class="s"><b>${q.avg_pnl_pct!=null?((q.avg_pnl_pct>0?'+':'')+q.avg_pnl_pct+'%'):'--'}</b><small>평균 손익률</small></div>`;
-      $('vlbLog').innerHTML = d.quarters.map(x=>`<div class="vl-le">
-        <div><div class="nm">${x.quarter}</div><div class="dt">${x.trades}건 · 과정 ${x.avg_process??'--'}/8 · 손절준수 ${x.stop_kept_pct??'--'}%</div></div>
-        <div style="text-align:right"><div class="${(x.total_pnl_net||0)>=0?'up':'down'}">${(x.total_pnl_net||0)>0?'+':''}${won(x.total_pnl_net||0)}</div>
-        <div class="dt">승률 ${x.win_pct??'--'}%</div></div>
-      </div>`).join('') + `<div style="color:var(--text3);padding:10px 2px 0;font-size:11px;">과정 점수가 오르면 수익은 따라온다 — 순서를 바꾸지 않는다.</div>`;
-    } else { $('vlbStat').innerHTML=`<div class="s"><b>0건</b><small>분기 데이터 없음</small></div>`; }
+        <div class="s"><b class="${s.realized_pnl>=0?'up':'down'}">${s.realized_pnl>0?'+':''}${won(s.realized_pnl)}</b><small>실현손익(세전)</small></div>
+        <div class="s"><b>${s.winrate}%</b><small>승률 (${s.n}건)</small></div>
+        <div class="s"><b>${s.rr_realized??'--'}</b><small>실측 손익비</small></div>
+        <div class="s"><b>${s.rule_adherence}%</b><small>Rule 준수율</small></div>
+        <div class="s"><b class="up">${s.best?won(s.best.pnl):'--'}</b><small>최고 ${s.best?.name||''}</small></div>
+        <div class="s"><b class="down">${s.worst?won(s.worst.pnl):'--'}</b><small>최악 ${s.worst?.name||''}</small></div>`;
+    } else { $('vlbStat').innerHTML=`<div class="s"><b>0건</b><small>${s.ok?'이번 달 기록 없음':(s.reason||'연결 확인')}</small></div>`; }
+    if(l.ok&&l.rows&&l.rows.length){
+      $('vlbLog').innerHTML=l.rows.map(x=>`<div class="vl-le">
+        <div><div class="nm">${x.name||x.code} ${x.rule_violation?'⚠️':''}</div><div class="dt">${x.exit_date||''} · ${x.exit_reason||''}${x.emotion?(' · '+x.emotion):''}</div></div>
+        <div style="text-align:right"><div class="${(x.pnl_gross||0)>=0?'up':'down'}">${(x.pnl_gross||0)>0?'+':''}${won(x.pnl_gross)}</div><div class="dt">${x.pnl_pct!=null?((x.pnl_pct>0?'+':'')+x.pnl_pct+'%'):''}</div></div>
+      </div>`).join('');
+    } else if(l.ok){ $('vlbLog').innerHTML='<div style="color:var(--text3);padding:12px 0;font-size:12px;">아직 기록이 없어요. 보유에서 청산하면 여기 쌓여요.</div>'; }
   }catch(e){ $('vlbStat').innerHTML='<div class="s"><b>--</b><small>네트워크 오류</small></div>'; }
 }
 
@@ -2704,7 +2602,7 @@ initScanCtrl(); renderChips(); renderHolds(); fetchTemp(); sentinelBoot(); rende
 try{renderStrikeHero(JSON.parse(localStorage.getItem('trinity_strike_last')||'null'));}catch{}
 renderFocus(); renderMemos(); syncMemos(); renderMacro(); renderPH();
 renderWatch(); watchScan();                          // 👀 v4.2 WATCH Center
-addFeed('🔱 Trinity HUB v4.9 — 🔁 9일의 루프: 결과가 아니라 과정을 채점한다');
+addFeed('🔱 Trinity HUB v4.8 — 명예의 전당 점수 갱신 버그 수정 (60~69 유지)');
 setInterval(fetchTemp, 90000);
 setInterval(watchScan, 60000);                       // 장중 60초 감시
 setInterval(tickWatchStages, 2000);                  // 깜박→점멸→골드 단계 진행
