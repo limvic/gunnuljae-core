@@ -519,6 +519,27 @@ body{padding-bottom:74px;}
 .phealth.ph-warn{border-color:rgba(255,138,0,.42);box-shadow:0 0 16px rgba(255,138,0,.07);} .phealth.ph-warn .ph-label,.phealth.ph-warn .ph-score{color:var(--orange);}
 .phealth.ph-risk{border-color:rgba(255,58,58,.55);box-shadow:0 0 18px rgba(255,58,58,.11);}  .phealth.ph-risk .ph-label,.phealth.ph-risk .ph-score{color:var(--red);}
 
+/* 🛡️ DAY-TRADE CONSTITUTION v1.0 상태바 */
+.constitution{margin:10px 16px 0;padding:12px 15px;background:var(--surface);border:1px solid var(--border);border-radius:14px;}
+.cst-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;}
+.cst-title{font-family:var(--mono);font-size:9px;letter-spacing:1.8px;color:var(--text3);}
+.cst-mode{font-family:var(--mono);font-size:9px;color:var(--text3);}
+.cst-pills{display:flex;gap:7px;flex-wrap:wrap;}
+.cst-pill{font-family:var(--mono);font-size:10.5px;font-weight:700;padding:6px 10px;border-radius:10px;display:flex;align-items:center;gap:5px;border:1px solid var(--border);color:var(--text2);}
+.cst-pill .dot{width:6px;height:6px;border-radius:50%;background:currentColor;}
+.cst-pill.ok{color:var(--green);border-color:rgba(0,255,136,.32);background:rgba(0,255,136,.06);}
+.cst-pill.warn{color:var(--red);border-color:rgba(255,58,58,.45);background:rgba(255,58,58,.08);}
+.cst-pill.neutral{color:var(--yellow);border-color:rgba(255,204,0,.30);background:rgba(255,204,0,.05);}
+.cst-result{margin-top:10px;padding-top:10px;border-top:1px dashed var(--border);text-align:center;}
+.cst-result .cr-label{font-family:var(--mono);font-size:10px;letter-spacing:1.5px;font-weight:700;}
+.cst-result .cr-amt{font-family:var(--display);font-size:20px;font-weight:700;margin-top:3px;}
+.cst-result .cr-sub{font-family:var(--mono);font-size:8.5px;color:var(--text3);margin-top:2px;}
+.cst-result.success .cr-label,.cst-result.success .cr-amt{color:var(--green);}
+.cst-result.process_success .cr-label,.cst-result.process_success .cr-amt{color:var(--teal);}
+.cst-result.rule_fail .cr-label,.cst-result.rule_fail .cr-amt{color:var(--orange);}
+.cst-result.critical_fail .cr-label,.cst-result.critical_fail .cr-amt{color:var(--red);}
+.cst-empty{font-family:var(--mono);font-size:10px;color:var(--text3);text-align:center;padding:4px 0;}
+
 /* ━━ v4.2: 👀 WATCH Center (기회 대기실 — SCAN과 JUDGE 사이) ━━ */
 .watch-tier{font-family:var(--mono);font-size:11px;color:var(--text2);letter-spacing:1px;margin:13px 0 7px;}
 .watch-tier:first-child{margin-top:2px;}
@@ -724,6 +745,22 @@ body{padding-bottom:74px;}
   <div class="ph-l"><span class="ph-cap">PORTFOLIO</span><span class="ph-label" id="phLabel">측정 대기</span></div>
   <div class="ph-score" id="phScore">--<small> /100</small></div>
   <div class="ph-r"><span class="ph-advice" id="phAdvice">보유 갱신 필요</span><span class="ph-break" id="phBreak"></span></div>
+</div>
+
+<!-- 🛡️ DAY-TRADE CONSTITUTION v1.0 -->
+<div class="constitution" id="cstCard">
+  <div class="cst-head">
+    <span class="cst-title">DAY TRADE CONSTITUTION</span>
+    <span class="cst-mode" id="cstMode">--</span>
+  </div>
+  <div class="cst-pills" id="cstPills">
+    <span class="cst-pill neutral"><span class="dot"></span>측정 중…</span>
+  </div>
+  <div class="cst-result" id="cstResult" style="display:none">
+    <div class="cr-label" id="crLabel">--</div>
+    <div class="cr-amt" id="crAmt">--</div>
+    <div class="cr-sub" id="crSub">규칙 준수 우선 표시 · 손익은 그 다음</div>
+  </div>
 </div>
 
 <div id="focusCard" style="display:none" class="focus"></div>
@@ -2597,15 +2634,68 @@ function addFeed(text){
   $('feed').innerHTML=flog.map(f=>`<div class="fi"><div class="fi-dot"></div><div class="fi-t">${f.text}</div><div class="fi-m">${f.ts}</div></div>`).join('');
 }
 
+// ━━━━━━━━━ 🛡️ DAY-TRADE CONSTITUTION v1.0 상태바 ━━━━━━━━━
+const CST_RESULT_LABEL={SUCCESS:'✅ SUCCESS',PROCESS_SUCCESS:'🔁 PROCESS SUCCESS',RULE_FAIL:'⚠️ RULE FAIL',CRITICAL_FAIL:'🚨 CRITICAL FAIL'};
+async function renderConstitution(){
+  const pillsEl=$('cstPills'), modeEl=$('cstMode'), resEl=$('cstResult');
+  try{
+    const [vr, gr] = await Promise.all([
+      fetch(`${RAIL_MAIN}/vavlog?limit=1`,{signal:AbortSignal.timeout(8000)}).then(r=>r.json()).catch(()=>null),
+      fetch(`${RAIL_MAIN}/gate/day_trade/open`,{signal:AbortSignal.timeout(8000)}).then(r=>r.json()).catch(()=>null),
+    ]);
+    const last = (vr && vr.ok && vr.rows && vr.rows[0]) ? vr.rows[0] : null;
+    const openCount = (gr && gr.ok) ? (gr.count ?? (gr.rows||[]).length) : null;
+
+    // 모드 표시 — 오늘 아직 매매 기록 없으면 대기 상태
+    modeEl.textContent = last ? (last.strategy_type||'SWING') : '대기';
+
+    // 손절 예약 (Article 5-B)
+    const stopOk = last ? !!last.stop_preset : null;
+    // 당일 현금화 (Article 5-D) — 미청산 DAY_TRADE가 있으면 경고
+    const cashWarn = (openCount!==null && openCount>0);
+
+    const pills=[];
+    pills.push(stopOk===null
+      ? `<span class="cst-pill neutral"><span class="dot"></span>STOP PRESET --</span>`
+      : stopOk
+        ? `<span class="cst-pill ok"><span class="dot"></span>STOP PRESET ✓</span>`
+        : `<span class="cst-pill warn"><span class="dot"></span>STOP PRESET ✗</span>`);
+    pills.push(cashWarn
+      ? `<span class="cst-pill warn"><span class="dot"></span>CASH BY CLOSE ✗ (${openCount})</span>`
+      : (openCount===0
+          ? `<span class="cst-pill ok"><span class="dot"></span>CASH BY CLOSE ✓</span>`
+          : `<span class="cst-pill neutral"><span class="dot"></span>CASH BY CLOSE --</span>`));
+    pills.push(`<span class="cst-pill neutral"><span class="dot"></span>P/L OPTIONAL</span>`);
+    pillsEl.innerHTML = pills.join('');
+
+    // PROCESS 결과 — 금액보다 규칙 준수를 먼저 (Article 5-G)
+    if(last && last.process_result){
+      const stateCls = last.process_result.toLowerCase();
+      const amt = (last.pnl_net ?? last.pnl_gross);
+      resEl.className = `cst-result ${stateCls}`;
+      resEl.style.display = '';
+      $('crLabel').textContent = CST_RESULT_LABEL[last.process_result] || last.process_result;
+      $('crAmt').textContent = (amt===null||amt===undefined) ? '--'
+        : `${amt>0?'+':''}${Number(amt).toLocaleString()}원`;
+    }else{
+      resEl.style.display='none';
+    }
+  }catch(e){
+    pillsEl.innerHTML = `<span class="cst-pill warn"><span class="dot"></span>연결 실패</span>`;
+  }
+}
+
 // ━━━━━━━━━ 부팅 ━━━━━━━━━
 initScanCtrl(); renderChips(); renderHolds(); fetchTemp(); sentinelBoot(); renderHof();
 try{renderStrikeHero(JSON.parse(localStorage.getItem('trinity_strike_last')||'null'));}catch{}
 renderFocus(); renderMemos(); syncMemos(); renderMacro(); renderPH();
 renderWatch(); watchScan();                          // 👀 v4.2 WATCH Center
+renderConstitution();                                // 🛡️ v1.0 DAY-TRADE CONSTITUTION
 addFeed('🔱 Trinity HUB v4.8 — 명예의 전당 점수 갱신 버그 수정 (60~69 유지)');
 setInterval(fetchTemp, 90000);
 setInterval(watchScan, 60000);                       // 장중 60초 감시
 setInterval(tickWatchStages, 2000);                  // 깜박→점멸→골드 단계 진행
+setInterval(renderConstitution, 60000);              // 🛡️ Constitution 상태바 60초 갱신
 </script>
 </body>
 </html>
