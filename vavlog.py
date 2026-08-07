@@ -79,6 +79,24 @@ class VavlogEntry(BaseModel):
     stop_kept:     Optional[bool] = None  # 손절 준수 — 미입력 시 실측 교차검증으로 자동 도출
     emotion_trade: Optional[bool] = None  # 감정매매 여부 — 자기신고 (자동 도출 없음: 마음은 실측 불가)
 
+    # ── 🛡️ DAY-TRADE CONSTITUTION v1.0 (2026.08 · Article 5/6) ──────────
+    # DAY_TRADE 진입 시 planned_stop + invalidation_reason 없으면 DB CHECK 제약이 저장 자체를 막는다.
+    strategy_type:       str = "SWING"        # "DAY_TRADE" / "SWING" / "POSITION"
+    invalidation_reason: Optional[str] = None # Article 5-A: 가설 무효화 조건 (DAY_TRADE 필수)
+    stop_triggered:      Optional[bool] = None # Article 5-C: 손절 조건이 실제로 발동했는가
+    cash_by_close:       Optional[bool] = None # Article 5-D: 장 종료 전 전량 청산했는가
+    overnight_violation: Optional[bool] = None # Article 5-D: DAY_TRADE인데 오버나이트 위반
+    profit_taken:        Optional[bool] = None # Article 5-E: 선택 필드 — 성공 판정 필수조건 아님
+    bull_thesis:         Optional[str] = None  # Article 5-F: GLADSHEIM BULL 논거 스냅샷
+    bear_thesis:         Optional[str] = None  # Article 5-F: GLADSHEIM BEAR 논거 스냅샷
+    trader_verdict:      Optional[str] = None  # Article 5-F: Trader 종합 판정 스냅샷
+    glad_decision_time:  Optional[str] = None  # Article 5-F: GLADSHEIM 최종판정 시각 (ISO)
+    entry_delay_sec:     Optional[int] = None  # glad_decision_time → 실제 진입까지 지연(초)
+    mfe:                 Optional[float] = None # Max Favorable Excursion
+    mae:                 Optional[float] = None # Max Adverse Excursion
+    limbik_note:         Optional[str] = None  # 림빅 복기 메모
+    lesson:              Optional[str] = None  # 이번 거래에서 얻은 교훈
+
 
 def _enrich(e: VavlogEntry) -> dict:
     """세전손익·손익률·보유기간·Rule위반 = 서버 실측 계산. 세후는 사용자 입력 그대로."""

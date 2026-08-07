@@ -27,6 +27,13 @@ try:
 except Exception as _toss_e:
     print(f"[toss] 라우터 로드 실패 — 스킵(본체는 정상): {_toss_e}")
 
+# 🛡️ DAY TRADE GATE v1.0 — TRINITY DAY-TRADE CONSTITUTION Article 5 (독립 모듈). 실패해도 본체 무중단.
+try:
+    from day_trade_gate import router as gate_router, set_kis_hooks
+    app.include_router(gate_router)
+except Exception as _gate_e:
+    print(f"[day_trade_gate] 라우터 로드 실패 — 스킵(본체는 정상): {_gate_e}")
+
 KIS_APP_KEY    = os.environ.get("KIS_APP_KEY", "")
 KIS_APP_SECRET = os.environ.get("KIS_APP_SECRET", "")
 KIS_MODE       = os.environ.get("KIS_MODE", "mock")
@@ -3002,6 +3009,15 @@ async def _fetch_kis_holdings(token: str) -> dict:
     except Exception as e:
         print(f"[AUTO-HOLDINGS] 조회 실패: {e}")
         return {}
+
+
+# 🛡️ DAY TRADE GATE — 기존 KIS 함수를 그대로 넘겨준다 (새 KIS 연동 없음)
+try:
+    set_kis_hooks(get_token=_get_auto_token, fetch_holdings=_fetch_kis_holdings)
+except NameError:
+    pass  # day_trade_gate 로드 실패 시 위에서 이미 로그 출력됨 — 여기선 조용히 스킵
+except Exception as _hook_e:
+    print(f"[day_trade_gate] KIS 훅 연결 실패: {_hook_e}")
 
 
 # ── 🚫 블랙리스트 갱신 엔드포인트 ───────────────────────────────────
