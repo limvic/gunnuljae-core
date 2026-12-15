@@ -1550,7 +1550,8 @@ async def get_top30_v3():
         return _cache["top30_v3"]["data"]
     try:
         all_items = []
-        async with httpx.AsyncClient(timeout=10, headers={
+        naver_diag = []
+        async with httpx.AsyncClient(timeout=10, follow_redirects=True, headers={
             "User-Agent": "Mozilla/5.0 (Linux; Windows NT 10.0) AppleWebKit/537.36",
         }) as c:
             for mkt, sosok in [("kospi", "0"), ("kosdaq", "1")]:
@@ -1560,6 +1561,7 @@ async def get_top30_v3():
                 soup  = BeautifulSoup(res.text, "html.parser")
                 table = soup.find("table", class_="type_2")
                 if not table:
+                    naver_diag.append(f"{mkt} HTTP {res.status_code} len={len(res.text)} table없음")
                     continue
                 for row in table.find_all("tr"):
                     tds  = row.find_all("td")
@@ -1585,11 +1587,24 @@ async def get_top30_v3():
                         })
                     except:
                         continue
+        if not all_items and not naver_diag:
+            naver_diag.append("표는 있으나 행 파싱 0건(칸 구조 변경 의심)")
         all_items.sort(key=lambda x: x["volume"], reverse=True)
         result = [dict(item, rank=idx+1) for idx, item in enumerate(all_items[:30])]
+        source = "naver"
         if not result:
-            raise Exception(f"파싱 실패 - all_items={len(all_items)}")
-        response = {"status": "ok", "items": result}
+            # v2.4 (2026-12-15): 네이버 파싱 0건 → KIS 거래량순위(/top30)로 자동 대체
+            print(f"[TOP30] 네이버 파싱 0건 ({'; '.join(naver_diag)}) → KIS 대체 시도")
+            try:
+                kis = await get_top30()
+                result = [dict(it, market=it.get("market", "")) for it in kis.get("items", [])]
+                source = "kis"
+            except Exception as ke:
+                kis_err = getattr(ke, "detail", None) or str(ke)
+                raise Exception(f"파싱 실패 - all_items={len(all_items)} / 네이버: {'; '.join(naver_diag)} / KIS 대체도 실패: {kis_err}")
+        if not result:
+            raise Exception(f"파싱 실패 - all_items=0 / 네이버: {'; '.join(naver_diag)} / KIS 0건")
+        response = {"status": "ok", "items": result, "source": source}
         _cache["top30_v3"] = {"ts": now, "data": response}
         return response
     except Exception as e:
