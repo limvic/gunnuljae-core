@@ -1390,18 +1390,23 @@ async def get_top30():
             "tr_id": "FHPST01710000", "custtype": "P",
         }
         async with httpx.AsyncClient(timeout=10) as c:
+            # v2.4.1 (2026-12-15): 잘못된 경로(/ranking/volume) → KIS 공식 거래량순위 경로로 교정
+            #   sangjeonjo.py fetch_top_trade_value 와 같은 경로·파라미터
             res = await c.get(
-                f"{BASE_URL}/uapi/domestic-stock/v1/ranking/volume",
+                f"{BASE_URL}/uapi/domestic-stock/v1/quotations/volume-rank",
                 params={
-                    "fid_cond_mrkt_div_code": "UN", "fid_cond_scr_div_code": "20171",
-                    "fid_input_iscd": "0000", "fid_div_cls_code": "0",
-                    "fid_blng_cls_code": "0", "fid_trgt_cls_code": "111111111",
-                    "fid_trgt_exls_cls_code": "000000", "fid_input_price_1": "0",
-                    "fid_input_price_2": "0", "fid_vol_cnt": "0", "fid_input_date_1": "0",
+                    "FID_COND_MRKT_DIV_CODE": "J", "FID_COND_SCR_DIV_CODE": "20171",
+                    "FID_INPUT_ISCD": "0000", "FID_DIV_CLS_CODE": "0",
+                    "FID_BLNG_CLS_CODE": "0", "FID_TRGT_CLS_CODE": "111111111",
+                    "FID_TRGT_EXLS_CLS_CODE": "000000", "FID_INPUT_PRICE_1": "0",
+                    "FID_INPUT_PRICE_2": "0", "FID_VOL_CNT": "0", "FID_INPUT_DATE_1": "",
                 },
                 headers=headers,
             )
-        data = res.json()
+        try:
+            data = res.json()
+        except Exception:
+            raise Exception(f"KIS 응답이 JSON 아님 (HTTP {res.status_code}, {res.text[:120]!r})")
         if data.get("rt_cd") != "0" or not data.get("output"):
             raise Exception(data.get("msg1", "TOP30 조회 실패"))
         result = []
@@ -1560,6 +1565,12 @@ async def get_top30_v3():
                 res.encoding = "euc-kr"
                 soup  = BeautifulSoup(res.text, "html.parser")
                 table = soup.find("table", class_="type_2")
+                if not table:
+                    # v2.4.1: 클래스명이 바뀐 경우 — 종목 링크가 든 표를 찾아본다
+                    for t in soup.find_all("table"):
+                        if t.find("a", href=_re_top30.compile(r"code=\d{6}")):
+                            table = t
+                            break
                 if not table:
                     naver_diag.append(f"{mkt} HTTP {res.status_code} len={len(res.text)} table없음")
                     continue
