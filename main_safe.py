@@ -1115,6 +1115,16 @@ async def root():
             return FileResponse(str(fpath))
     return {"status": "ok", "message": "Trinity API v5.1"}
 
+@app.get("/cockpit")
+async def cockpit_page():
+    """🌅 Trinity Morning Cockpit — 폰 홈 화면 바로가기용 (v2.4.2, 2026-12-18)
+    같은 주소로 열면 잠든 서버도 함께 깨어남."""
+    import pathlib
+    fpath = pathlib.Path(__file__).parent / "trinity_morning_cockpit.html"
+    if fpath.exists():
+        return FileResponse(str(fpath))
+    return {"status": "error", "message": "trinity_morning_cockpit.html not found in repo root"}
+
 @app.get("/ignition")
 async def ignition_page():
     """🔥 IGNITION AUTO 페이지 — same-origin 서빙으로 CORS 회피"""
